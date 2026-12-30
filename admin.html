@@ -59,7 +59,7 @@
   .ev.open .evhead{background:#f7f9fb}
   /* "session running now" placeholder card — not archived yet, so no caret/body,
      just a status row confirming the system knows about it (README: a finished
-     event only snapshots ~2h after its last session ends, which otherwise reads
+     event only snapshots at the next daily archive (05:07 UTC), which otherwise reads
      as "nothing is happening" while a session is actually live). */
   .ev.live{border-color:#e0301e}
   .ev.live .evhead{cursor:default}
@@ -315,8 +315,8 @@ function loadEvents(){
       .then(function(r){return r.ok?r.json():[];}),
     // Most recent live status row, regardless of date — used to show a
     // "session running now" placeholder (see renderEvents), so a live event
-    // doesn't read as "the system hasn't noticed it" during the ~2h grace
-    // window before it's actually archived into stint9_events.
+    // doesn't read as "the system hasn't noticed it" until the next daily
+    // archive (05:07 UTC) snapshots it into stint9_events.
     fetch(SB+'/rest/v1/stint9_live_status?select=event_date,live,heat,session,cars,updated_at&order=updated_at.desc&limit=1',{headers:H})
       .then(function(r){return r.ok?r.json():[];}).catch(function(){return [];}),
     // Today's (and yesterday's) schedule windows — needed even when live is
@@ -431,7 +431,7 @@ function renderEvents(rows,liveNow,roundInfo){
       '</div>'+
     '</div>';
   }
-  if(!rows||!rows.length){box.innerHTML=liveHtml+'<div class="empty">No events archived yet. A finished NLS event is snapshotted automatically, but only ~2h after its last session ends (grace window) — so a race that just finished won\'t appear immediately. Force it early with <code>node tools/archive_event.mjs --date=YYYY-MM-DD</code>.</div>';document.getElementById('eventsMeta').textContent=liveBit?liveBit.replace(/^ · /,''):'';return;}
+  if(!rows||!rows.length){box.innerHTML=liveHtml+'<div class="empty">No events archived yet. A finished NLS event is snapshotted automatically at the next daily archive (05:07 UTC), after its last session has ended — so a race that just finished won\'t appear immediately. Force it early with <code>node tools/archive_event.mjs --date=YYYY-MM-DD</code>.</div>';document.getElementById('eventsMeta').textContent=liveBit?liveBit.replace(/^ · /,''):'';return;}
   box.innerHTML=liveHtml+rows.map(function(e){
     var span=e.event_date+(e.event_end?(' → '+e.event_end):'');
     var archived=e.archived_at?('archived '+relTime(e.archived_at)+' · '+absTime(e.archived_at)):'';

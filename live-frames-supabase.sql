@@ -93,7 +93,7 @@ end $$;
 comment on function public.stint9_prune_live_frames(integer) is
   'Delete archived-event frames older than keep_days (default 21). Skips any event_date with no row in stint9_events, so a failed archive never loses the raw frames. Returns rows deleted.';
 
--- Daily at 05:20, after the 06:00/06:15 scrape jobs but well clear of raceday.
+-- Daily at 05:20 UTC, after stint9_event_archive at 05:07 and well clear of raceday.
 select cron.schedule('stint9_live_frames_prune', '20 5 * * *',
                      $$select public.stint9_prune_live_frames(21);$$)
 where not exists (select 1 from cron.job where jobname = 'stint9_live_frames_prune');
