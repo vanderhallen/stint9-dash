@@ -171,5 +171,7 @@ grant select on public.stint9_champ_rounds to anon, authenticated;
 -- already ingested (see its header), a run with nothing new to do is two cheap
 -- REST calls, and a Saturday race lands in the standings on Sunday morning
 -- instead of up to a week later.
+-- Race-window gate lives in nls-autoscan-gate-supabase.sql: cron calls
+-- stint9_maybe_nls_driver_scrape(); this ungated helper stays for manual runs.
 select cron.schedule('stint9_nls_driver_autoscan', '0 4 * * *',
-  'select public.stint9_run_nls_driver_scrape();');
+  'select public.stint9_maybe_nls_driver_scrape();');

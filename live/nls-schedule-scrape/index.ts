@@ -38,7 +38,7 @@ import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const CALENDAR_URL = 'https://www.nuerburgring-langstrecken-serie.de/language/de/termine-adac-ravenol-nuerburgring-langstrecken-serie-2026/';
+const CALENDAR_URL_BASE = 'https://www.nuerburgring-langstrecken-serie.de/language/de/termine-adac-ravenol-nuerburgring-langstrecken-serie-';
 const CALENDAR_HORIZON_DAYS = 120; // don't bother fetching event pages further out than this
 
 const CORS = {
@@ -102,6 +102,22 @@ function parseCalendar(html: string): RoundRef[] {
     out.push({ eventDate: `${dm[3]}-${dm[2]}-${dm[1]}`, url: am[1], roundNo: am[2], title: am[3].trim() });
   }
   return out;
+}
+
+// Prefer this year's calendar page; fall back to last year while the new
+// season page is not published yet (2027 URL 404s as of 2026-12-30).
+async function fetchSeasonCalendarHtml(): Promise<string> {
+  const year = new Date().getUTCFullYear();
+  let last = 'calendar fetch failed';
+  for (const y of [year, year - 1]) {
+    const url = `${CALENDAR_URL_BASE}${y}/`;
+    const res = await fetch(url);
+    if (!res.ok) { last = `calendar fetch ${url} ${res.status}`; continue; }
+    const html = await res.text();
+    if (parseCalendar(html).length) return html;
+    last = `calendar parse empty ${url}`;
+  }
+  throw new Error(last);
 }
 
 type Session = { label: string; start: string; end: string | null }; // start/end = "HH:MM"
@@ -183,10 +199,7 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   const rounds: Record<string, unknown>[] = [];
   try {
-    const calRes = await fetch(CALENDAR_URL);
-    if (!calRes.ok) throw new Error(`calendar fetch ${calRes.status}`);
-    const calHtml = await calRes.text();
-    const allRounds = parseCalendar(calHtml);
+    const allRounds = parseCalendar(await fetchSeasonCalendarHtml());
 
     const today = new Date().toISOString().slice(0, 10);
     const horizon = new Date(Date.now() + CALENDAR_HORIZON_DAYS * 86400000).toISOString().slice(0, 10);
