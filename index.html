@@ -7821,7 +7821,7 @@ function loadChampRounds(){
 /* Header year. 2026 keeps the hand skeleton below (cancelled rounds, the
    24h-Qualifier and the 24h race, which the scraper cannot read). 2025 NLS
    rounds are scraped; its 24h Qualifiers and the 24h race are hand-entered. */
-var CHAMP_YEARS=['2026','2025'];
+var CHAMP_YEARS=['2027','2026','2025'];
 var CHAMP_SEASON='2026';
 try{const _cs=localStorage.getItem('stint9_champ_season');if(CHAMP_YEARS.indexOf(_cs)>=0)CHAMP_SEASON=_cs;}catch(e){}
 const NLS_CHAMP={
@@ -7949,6 +7949,27 @@ const CHAMP_2025={
     'VT2-RWD':{3:{'504':'DNF','501':'DNF','484':'DNF'},4:{'268':'DNF'},5:{'268':'DNF','505':'DNF'}}
   }
 };
+/* 2027 season skeleton. NLS dates from the official ticket calendar; 24h
+   Qualifiers race days and the 24h race from 24h-rennen.de. Prolog is omitted
+   here: it is a new event and is not known to score NLS championship points.
+   No results yet — every round stays upcoming until the scraper fills it. */
+const CHAMP_2027={
+  rounds:[
+    {lbl:'NLS1', date:'2027-03-20', h:4, fut:true},
+    {lbl:'NLS2', date:'2027-04-17', h:4, fut:true},
+    {lbl:'24hQ1',date:'2027-05-01', h:4, q:true, fut:true},
+    {lbl:'24hQ2',date:'2027-05-02', h:4, q:true, fut:true},
+    {lbl:'24h',  date:'2027-05-29', h:24, nopoints:true, fut:true},
+    {lbl:'NLS3', date:'2027-07-03', h:4, fut:true},
+    {lbl:'NLS4', date:'2027-08-07', h:6, fut:true},
+    {lbl:'NLS5', date:'2027-09-11', h:4, fut:true},
+    {lbl:'NLS6', date:'2027-09-12', h:4, fut:true},
+    {lbl:'NLS7', date:'2027-09-25', h:4, fut:true},
+    {lbl:'NLS8', date:'2027-10-09', h:4, fut:true}
+  ],
+  res:{},
+  dnf:{}
+};
 function rnPoints(pos,hours){if(pos==null||pos<1)return 0;const T=[15,11,8,6,4,3,2];let p=pos<=7?T[pos-1]:1;if(hours===6)p=Math.round(p*1.25);return p;}
 function renderChampionship(){
  try{
@@ -7970,7 +7991,7 @@ function renderChampionship(){
   }
   if(document.activeElement!==sel)sel.value=CHAMP_SEASON;
   const body=el.querySelector('.champbody');
-  const year=CHAMP_SEASON==='2025'?'2025':'2026';
+  const year=CHAMP_YEARS.indexOf(CHAMP_SEASON)>=0?CHAMP_SEASON:'2026';
   const carClass={};Object.keys(DB.classes||{}).forEach(cl=>DB.classes[cl].forEach(c=>{carClass[String(c)]=cl;}));
   const cls=carClass[String(selCar)]||null;
   const clsEl=el.querySelector('.chcls');
@@ -7980,10 +8001,10 @@ function renderChampionship(){
   // "SP9 PRO-AM"->"SP9 PRO-". Alias for the NLS_CHAMP lookup; display still uses cls.
   const CHAMP_ALIAS={'BMW M240i':'BMW M240','VT2-F+4WD':'VT2-F+4W','SP9 PRO-AM':'SP9 PRO-'};
   const ck=cls?(CHAMP_ALIAS[cls]||cls):null;
-  const R=year==='2025'?CHAMP_2025.rounds:NLS_CHAMP.rounds;
+  const R=year==='2025'?CHAMP_2025.rounds:year==='2027'?CHAMP_2027.rounds:NLS_CHAMP.rounds;
   // Each season has its own hand table. A round with no scrape stays empty
   // rather than inheriting the other year's result for the same month-day.
-  const hand=year==='2025'?CHAMP_2025:NLS_CHAMP;
+  const hand=year==='2025'?CHAMP_2025:year==='2027'?CHAMP_2027:NLS_CHAMP;
   const res=(hand.res||{})[ck]||null;
   const dnf=((hand.dnf||{})[ck])||{};
   const fold=s=>String(s||'').replace(/\s+/g,'').toUpperCase();
@@ -8015,8 +8036,8 @@ function renderChampionship(){
      rounds (the 24h race) still show a place, and score 0 below. */
   const RD=R.map((rd,i)=>(rd.cxl||rd.nodata)?null:(scraped(rd)||(res&&res[i]?{order:res[i],dnf:(dnf[i]||{})}:null)));
   if(!cls){body.innerHTML='<div class="chempty">Select a car.</div>';return;}
-  if(year==='2025'&&CHAMP_ROWS===null){body.innerHTML='<div class="chempty">Loading 2025…</div>';return;}
-  if(!RD.some(Boolean)){body.innerHTML='<div class="chempty">No championship data for '+rnEsc(cls)+'.</div>';return;}
+  if((year==='2025'||year==='2027')&&CHAMP_ROWS===null){body.innerHTML='<div class="chempty">Loading '+year+'…</div>';return;}
+  if(!RD.some(Boolean)&&!R.some(rd=>rd.fut)){body.innerHTML='<div class="chempty">No championship data for '+rnEsc(cls)+'.</div>';return;}
   const cars={};RD.forEach(d=>{if(!d)return;d.order.forEach(c=>{cars[c]=true;});Object.keys(d.dnf).forEach(c=>{cars[c]=true;});});
   const rows=Object.keys(cars).map(car=>{
     const per=R.map((rd,i)=>{const d=RD[i];if(!d)return null;const idx=d.order.indexOf(car);
@@ -8047,6 +8068,7 @@ function renderChampionship(){
     h+='</tr>';
   });
   h+='</tbody></table>';
+  if(!rows.length)h+='<div class="chempty">No results yet.</div>';
   h+='<div class="chnote">Points: P1–7 = 15·11·8·6·4·3·2, then 1/place; 6h ×1.25. 24h shows place only and does not score.'+(year==='2025'?' NLS-Light (5 Jul) is not a championship round.':'')+'</div>';
   body.innerHTML=h;
  }catch(e){/* e.g. called from render() before NLS_CHAMP initialises — never break the render loop */}

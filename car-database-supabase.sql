@@ -72,9 +72,9 @@ create policy teams_read        on public.stint9_teams        for select to anon
 create policy driver_links_read on public.stint9_driver_links for select to anon, authenticated using (true);
 
 -- daily auto-refresh (pg_cron + pg_net) — entry lists get published/updated in
--- the days before each round, so (unlike results) a race-proximity gate would
--- miss corrections; a cheap daily re-scan of every round (past + future) in
--- the season picks those up, same cadence as nls-schedule-scrape.
+-- the days before each round. Cron is gated to 7 days before through 1 day
+-- after each NLS round (nls-autoscan-gate-supabase.sql); a manual POST still
+-- re-scans every round.
 create or replace function public.stint9_run_nls_entrylist_scrape()
   returns void language plpgsql set search_path to 'public', 'pg_temp'
 as $$
@@ -88,7 +88,7 @@ end;
 $$;
 
 select cron.schedule('stint9_nls_entries_autoscan', '0 5 * * *',
-  'select public.stint9_run_nls_entrylist_scrape();');
+  'select public.stint9_maybe_nls_entrylist_scrape();');
 
 -- Manual re-trigger for a single event (e.g. entry list just published/
 -- corrected): POST /functions/v1/nls-entrylist-scrape {"date":"YYYY-MM-DD"}

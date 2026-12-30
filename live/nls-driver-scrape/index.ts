@@ -91,7 +91,7 @@ import { getDocumentProxy, extractText } from 'npm:unpdf';
 
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const CALENDAR_URL = 'https://www.nuerburgring-langstrecken-serie.de/language/de/termine-adac-ravenol-nuerburgring-langstrecken-serie-2026/';
+const CALENDAR_URL_BASE = 'https://www.nuerburgring-langstrecken-serie.de/language/de/termine-adac-ravenol-nuerburgring-langstrecken-serie-';
 const PDF_BASE = 'https://www.nuerburgring-langstrecken-serie.de/wp-content/uploads/ergebnisse';
 const ARCHIVE_URL = 'https://www.nuerburgring-langstrecken-serie.de/language/en/result-archives/';
 const EARLIEST_ARCHIVE_YEAR = 2010; // the archive page's own year selector starts here
@@ -129,6 +129,22 @@ function parseCalendar(html: string): RoundRef[] {
     }
   }
   return out;
+}
+
+// Prefer this year's calendar page; fall back to last year while the new
+// season page is not published yet (2027 URL 404s as of 2026-12-30).
+async function fetchSeasonCalendarHtml(): Promise<string> {
+  const year = new Date().getUTCFullYear();
+  let last = 'calendar fetch failed';
+  for (const y of [year, year - 1]) {
+    const url = `${CALENDAR_URL_BASE}${y}/`;
+    const res = await fetch(url);
+    if (!res.ok) { last = `calendar fetch ${url} ${res.status}`; continue; }
+    const html = await res.text();
+    if (parseCalendar(html).length) return html;
+    last = `calendar parse empty ${url}`;
+  }
+  throw new Error(last);
 }
 
 /* ---------- nationality maps ---------- */
@@ -775,9 +791,7 @@ if (import.meta.main) Deno.serve(async (req) => {
     }
 
     // 1) NLS rounds from the calendar
-    const calRes = await fetch(CALENDAR_URL);
-    if (!calRes.ok) throw new Error(`calendar fetch ${calRes.status}`);
-    const rounds = parseCalendar(await calRes.text()).sort((a, b) => (a.eventDate < b.eventDate ? 1 : -1));
+    const rounds = parseCalendar(await fetchSeasonCalendarHtml()).sort((a, b) => (a.eventDate < b.eventDate ? 1 : -1));
     const seen = new Set<string>();
     for (const r of rounds) {
       if (r.eventDate > today) continue;              // not raced yet

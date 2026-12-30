@@ -61,7 +61,7 @@ import { getDocumentProxy, extractTextItems } from 'npm:unpdf';
 
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const CALENDAR_URL = 'https://www.nuerburgring-langstrecken-serie.de/language/de/termine-adac-ravenol-nuerburgring-langstrecken-serie-2026/';
+const CALENDAR_URL_BASE = 'https://www.nuerburgring-langstrecken-serie.de/language/de/termine-adac-ravenol-nuerburgring-langstrecken-serie-';
 const PDF_BASE = 'https://www.nuerburgring-langstrecken-serie.de/wp-content/uploads/ergebnisse';
 
 const CORS = {
@@ -91,6 +91,22 @@ function parseCalendar(html: string): RoundRef[] {
     }
   }
   return out;
+}
+
+// Prefer this year's calendar page; fall back to last year while the new
+// season page is not published yet (2027 URL 404s as of 2026-12-30).
+async function fetchSeasonCalendarHtml(): Promise<string> {
+  const year = new Date().getUTCFullYear();
+  let last = 'calendar fetch failed';
+  for (const y of [year, year - 1]) {
+    const url = `${CALENDAR_URL_BASE}${y}/`;
+    const res = await fetch(url);
+    if (!res.ok) { last = `calendar fetch ${url} ${res.status}`; continue; }
+    const html = await res.text();
+    if (parseCalendar(html).length) return html;
+    last = `calendar parse empty ${url}`;
+  }
+  throw new Error(last);
 }
 
 function foldKey(name: string): string {
@@ -266,9 +282,7 @@ if (import.meta.main) Deno.serve(async (req) => {
       return Response.json({ ok: true, roundsChecked: results.length, results }, { headers: CORS });
     }
 
-    const calRes = await fetch(CALENDAR_URL);
-    if (!calRes.ok) throw new Error(`calendar fetch ${calRes.status}`);
-    const rounds = parseCalendar(await calRes.text()).sort((a, b) => (a.eventDate < b.eventDate ? 1 : -1));
+    const rounds = parseCalendar(await fetchSeasonCalendarHtml()).sort((a, b) => (a.eventDate < b.eventDate ? 1 : -1));
     const seen = new Set<string>();
     for (const r of rounds) {
       if (seen.has(r.eventDate)) continue; // de-dupe expanded double-header ranges
