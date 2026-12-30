@@ -49,14 +49,19 @@ create policy "events anon delete" on public.stint9_events for delete using (tru
 --  Automatic archiver (pure SQL + pg_cron) — "automatic per session".
 --  Function bodies below are the live source of truth (kept in sync with
 --  the applied migrations — CREATE OR REPLACE so this file is safe to re-run).
---  Cron `stint9_event_archive` runs hourly and calls stint9_maybe_archive_events(),
---  which snapshots any finished (that date's last schedule window ended
---  >30min ago) session that doesn't already have a stint9_events row for
---  its (event_date, label) — e.g. quali being archived early/manually no
---  longer blocks the race from auto-archiving later the same day. Before
---  2026-09-12 the dedup was by event_date alone, and the gate was 2h; both
---  were tightened after NLS8's race sat un-archived for over an hour
---  despite a manual NLS8-quali row already existing for the date.
+--  Cron `stint9_event_archive` runs once a day at 05:07 UTC and calls
+--  stint9_maybe_archive_events(), which snapshots any finished (that date's
+--  last schedule window ended >30min ago) session that doesn't already have
+--  a stint9_events row for its (event_date, label) — e.g. quali being
+--  archived early/manually no longer blocks the race from auto-archiving
+--  later. The scan is catch-up, not a short lookback: every distinct
+--  stint9_live_timing.event_date is eligible until it is archived, so a
+--  daily run still picks up yesterday's session. Keep this job before
+--  stint9_live_frames_prune (05:20 UTC). Do not delete live_timing for a
+--  date until that date has a stint9_events row. Before 2026-09-12 the
+--  dedup was by event_date alone, and the gate was 2h; both were tightened
+--  after NLS8's race sat un-archived for over an hour despite a manual
+--  NLS8-quali row already existing for the date.
 --  Both functions used to scope their schedule-window lookups to a
 --  +-3 day window around the target date (meant to catch multi-day events).
 --  Every NLS round is actually single-day, so that window bled into the
@@ -64,7 +69,7 @@ create policy "events anon delete" on public.stint9_events for delete using (tru
 --  up NLS9's race window (2026-09-13, only one day later) and stamped
 --  event_end=2026-09-13 on the NLS8 row, which then made
 --  stint9_maybe_archive_events() think NLS9's race was already covered
---  by that range and silently skip it every hourly run (found 2026-09-13,
+--  by that range and silently skip it on every run (found 2026-09-13,
 --  NLS9's race sat un-archived ~2.5h despite the 30min gate). Fixed by
 --  scoping both lookups to the exact event_date only; event_end is now
 --  only ever set from an explicit p_end argument, never inferred.
@@ -248,6 +253,11 @@ begin
     end if;
   end loop;
 end $function$;
+
+-- Daily at 05:07 UTC, before the 05:20 live-frames prune. Named
+-- cron.schedule() upserts, so re-running this file updates an existing job.
+select cron.schedule('stint9_event_archive', '7 5 * * *',
+                     $$select public.stint9_maybe_archive_events();$$);
 
 -- ============================================================
 --  Session rotate — between schedule windows (Lesson 4)

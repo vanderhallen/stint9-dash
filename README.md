@@ -1226,7 +1226,7 @@ date` column was added (schema in `racecontrol-messages-supabase.sql`;
 existing rows backfilled once from their `ext_key` prefix), and both write
 paths (`live/wige-scrape/index.ts`, `live/vds-relay.mjs`) now stamp it on
 every message the same way they already stamp it on `stint9_live_timing`
-rows. `stint9_archive_event()` (the automatic hourly SQL archiver) and
+rows. `stint9_archive_event()` (the automatic daily SQL archiver, 05:07 UTC) and
 `tools/archive_event.mjs` (the manual CLI) both now filter messages by exact
 `event_date = <that event's date>` — falling back to the old window heuristic
 only for legacy/manual rows that predate the column (`event_date is null`).

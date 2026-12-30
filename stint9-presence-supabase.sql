@@ -49,13 +49,9 @@ revoke all on function public.stint9_presence_heartbeat(text) from public;
 grant execute on function public.stint9_presence_heartbeat(text) to anon, authenticated;
 
 -- Housekeeping: rows go stale ~45s after their tab stops heartbeating, but the
--- table would otherwise grow by one row per tab ever opened. A cron sweep
--- keeps it tiny — same guarded-schedule pattern as stint9_session_rotate in
--- stint9_events-supabase.sql.
-do $$
-begin
-  if not exists (select 1 from cron.job where jobname = 'stint9_presence_sweep') then
-    perform cron.schedule('stint9_presence_sweep', '*/5 * * * *',
-      $cron$delete from public.stint9_presence where last_seen < now() - interval '1 hour'$cron$);
-  end if;
-end $$;
+-- table would otherwise grow by one row per tab ever opened. The viewer badge
+-- counts only last_seen within 45s, so leftover rows never inflate the UI.
+-- A daily sweep is enough; named cron.schedule() upserts so re-running this
+-- file updates an existing job.
+select cron.schedule('stint9_presence_sweep', '12 5 * * *',
+  $cron$delete from public.stint9_presence where last_seen < now() - interval '1 hour'$cron$);
